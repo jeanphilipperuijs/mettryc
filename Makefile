@@ -1,0 +1,69 @@
+.PHONY: build test clean release
+
+BUILD_PATH := build
+FILENAME := prometui
+BINARY_NAME := $(BUILD_PATH)/$(FILENAME)
+
+VERSION := $(shell git describe --tags --always --dirty)
+LDFLAGS := -X main.Version=$(VERSION)
+
+TARGETS := \
+    linux_amd64 \
+    linux_arm64 \
+    darwin_amd64 \
+    windows_amd64
+
+test:
+	go test -v ./...
+
+$(BUILD_PATH)/$(FILENAME)-%: main.go
+	GOOS=$(word 1,$(subst _, ,$*)) \
+	GOARCH=$(word 2,$(subst _, ,$*)) \
+	go build -ldflags "$(LDFLAGS)" -o $@ $<
+
+build: $(foreach t,$(TARGETS),$(BINARY_NAME)-$(t))
+
+clean:
+	rm -rf $(BUILD_PATH)
+
+# Release packages
+release: build
+	@for t in $(TARGETS); do \
+		platform=$$t; \
+		bin="$(BINARY_NAME)-$$platform"; \
+		if echo $$platform | grep -q windows; then \
+			zip -j "$(BUILD_PATH)/$(FILENAME)-$(VERSION)-$$platform.zip" "$$bin"; \
+		else \
+			tar -C $(BUILD_PATH) -czf "$(BUILD_PATH)/$(FILENAME)-$(VERSION)-$$platform.tar.gz" "$(FILENAME)-$$platform"; \
+		fi; \
+	done
+
+.PHONY: container
+
+REGISTRY := regist.ruijs.fr
+IMAGE_NAME := muur
+TAG := $(shell git describe --tags --always --dirty)
+PLATFORMS := linux/amd64,linux/arm64
+BUILDER := muur-builder
+
+container:
+	# 1. Create builder (ignore if exists)
+	#@podman buildx inspect ${BUILDER} >/dev/null 2>&1 || podman buildx create ${BUILDER}
+	#@podman buildx use ${BUILDER}
+	#@podman buildx inspect --bootstrap
+	
+	# 2. Build images for each arch locally
+	podman buildx build \
+		--platform linux/amd64 \
+		--tag ${REGISTRY}/${IMAGE_NAME}:${TAG}-amd64 \
+		--load \
+		.
+	podman buildx build \
+		--platform linux/arm64 \
+		--tag ${REGISTRY}/${IMAGE_NAME}:${TAG}-arm64 \
+		--load \
+		.
+
+	# 3. Push separately
+	podman push ${REGISTRY}/${IMAGE_NAME}:${TAG}-amd64
+	podman push ${REGISTRY}/${IMAGE_NAME}:${TAG}-arm64
