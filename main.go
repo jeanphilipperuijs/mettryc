@@ -15,9 +15,38 @@ import (
 )
 
 var (
-	URL   string = os.Getenv("PROM_URL")
-	QUERY string = os.Getenv("PROM_QUERY")
+	URL              string = os.Getenv("PROM_URL")
+	QUERY            string = os.Getenv("PROM_QUERY")
+	toggle_histogram        = false
 )
+
+func fetchMetricTimed() ([]float64, []string, error) {
+	client, err := promapi.NewClient(promapi.Config{Address: URL})
+	if err != nil {
+		return nil, nil, err
+	}
+	v1api := v1.NewAPI(client)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	result, warnings, err := v1api.Query(ctx, QUERY, time.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(warnings) > 0 {
+		fmt.Println("Warnings:", warnings)
+	}
+	vec, ok := result.(model.Vector)
+	if !ok {
+		return nil, nil, fmt.Errorf("unexpected result type: %T", result)
+	}
+	values := make([]float64, len(vec))
+	times := make([]string, len(vec))
+	for i, sample := range vec {
+		values[i] = float64(sample.Value)
+		times[i] = time.Unix(int64(sample.Timestamp)/1000, 0).Format("15:04:05")
+	}
+	return values, times, nil
+}
 
 func fetchMetric() ([]float64, error) {
 	client, err := promapi.NewClient(promapi.Config{Address: URL})
@@ -34,7 +63,6 @@ func fetchMetric() ([]float64, error) {
 	if len(warnings) > 0 {
 		fmt.Println("Warnings:", warnings)
 	}
-
 	vec, ok := result.(model.Vector)
 	if !ok {
 		return nil, fmt.Errorf("unexpected result type: %T", result)
@@ -46,28 +74,41 @@ func fetchMetric() ([]float64, error) {
 	}
 	return data, nil
 }
-
 func main() {
 	if err := ui.Init(); err != nil {
 		log.Fatalf("failed to initialize termui: %v", err)
 	}
 	defer ui.Close()
 
+	// Histogram widget
 	hist := widgets.NewBarChart()
-	hist.Title = "power_metric Histogram"
-	hist.Labels = []string{"0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90-100"}
-	hist.BarWidth = 6
-	hist.BarGap = 1
-	hist.BorderStyle.Fg = ui.ColorWhite
-	hist.NumStyles = []ui.Style{ui.NewStyle(ui.ColorYellow)}
+	if toggle_histogram {
+		hist.Title = QUERY + " Histogram"
+		hist.Labels = []string{"0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90-100"}
+		hist.BarWidth = 6
+		hist.BarGap = 1
+		hist.NumStyles = []ui.Style{ui.NewStyle(ui.ColorYellow)}
+		hist.SetRect(0, 0, 80, 20)
+	}
+	// Line chart widget
+	line := widgets.NewPlot()
+	line.Title = QUERY + " over Time"
+	line.Data = [][]float64{{0, 0}} // must be non-empty
+	line.Marker = widgets.MarkerBraille
+	line.LineColors[0] = ui.ColorCyan
+	line.SetRect(0, 0, 80, 20)
+	//line.SetRect(0, 21, 80, 40)
+	line.AxesColor = ui.ColorWhite
+	// DO NOT set PlotType or DataLabels — they do not exist in v3
 
-	// IMPORTANT: Set widget size
-	hist.SetRect(0, 0, 80, 20)
-
-	ui.Render(hist)
+	if toggle_histogram {
+		ui.Render(hist, line)
+	} else {
+		ui.Render(line)
+	}
 
 	ticker := time.NewTicker(2 * time.Second)
-	uiEvents := ui.PollEvents() // handle keyboard events
+	uiEvents := ui.PollEvents()
 
 	for {
 		select {
@@ -78,24 +119,37 @@ func main() {
 				continue
 			}
 
-			// Convert raw data to histogram counts
-			bins := make([]float64, 10)
-			for _, v := range data {
-				idx := int(v / 10)
-				if idx > 9 {
-					idx = 9
+			// Histogram bins
+			if toggle_histogram {
+				bins := make([]float64, 10)
+				for _, v := range data {
+					idx := int(v / 10)
+					if idx > 9 {
+						idx = 9
+					}
+					bins[idx]++
 				}
-				bins[idx]++
+				hist.Data = bins
 			}
+			// Update line chart — keep at least 1 point
+			if len(data) == 0 {
+				data = []float64{0}
+			}
+			line.Data[0] = data
 
-			hist.Data = bins
-			ui.Render(hist)
+			if toggle_histogram {
+				ui.Render(hist, line)
+			} else {
+				ui.Render(line) //hist
+			}
 
 		case e := <-uiEvents:
 			if e.Type == ui.KeyboardEvent {
 				switch e.ID {
 				case "q", "<C-c>":
-					return // quit on q or Ctrl+C
+					return
+				case "h", "<h>":
+					toggle_histogram = !toggle_histogram
 				}
 			}
 		}
