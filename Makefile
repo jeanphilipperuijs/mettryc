@@ -10,6 +10,7 @@ LDFLAGS := -X main.Version=$(VERSION)
 TARGETS := \
     linux_amd64 \
     linux_arm64 \
+    darwin_arm64 \
     darwin_amd64 \
     windows_amd64
 

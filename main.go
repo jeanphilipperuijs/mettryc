@@ -22,7 +22,7 @@ type SensorHistory struct {
 }
 
 // fetchHistoryByFriendlyName queries last `hours` of data
-func fetchHistoryByFriendlyName(url, query string, hours int) (map[string][]float64, error) {
+func fetchHistoryByFriendlyName(url, query string, metric_label model.LabelName, hours int) (map[string][]float64, error) {
 	client, err := promapi.NewClient(promapi.Config{Address: url})
 	if err != nil {
 		return nil, err
@@ -53,7 +53,8 @@ func fetchHistoryByFriendlyName(url, query string, hours int) (map[string][]floa
 
 	out := make(map[string][]float64)
 	for _, series := range matrix {
-		label := string(series.Metric["friendly_name"])
+		label := string(series.Metric[metric_label])
+		//label := string(series.Metric["instance"])
 		for _, sample := range series.Values {
 			out[label] = append(out[label], float64(sample.Value))
 		}
@@ -63,9 +64,9 @@ func fetchHistoryByFriendlyName(url, query string, hours int) (map[string][]floa
 }
 
 // runDashboard initializes and runs terminal dashboard
-func runDashboard(url, query string) {
+func runDashboard(url, query string, metric_label model.LabelName, hours int) {
 	if url == "" || query == "" {
-		log.Fatal("Prometheus URL and query must be provided")
+		log.Fatal("Metric URL and query must be provided")
 	}
 
 	if err := ui.Init(); err != nil {
@@ -82,7 +83,7 @@ func runDashboard(url, query string) {
 	ui.Render(grid)
 
 	// Load initial history for last hour
-	initialData, err := fetchHistoryByFriendlyName(url, query, 1)
+	initialData, err := fetchHistoryByFriendlyName(url, query, metric_label, hours)
 	if err != nil {
 		log.Println("Error fetching initial history:", err)
 	} else {
@@ -107,7 +108,7 @@ func runDashboard(url, query string) {
 	for {
 		select {
 		case <-ticker.C:
-			latest, err := fetchHistoryByFriendlyName(url, query, 1)
+			latest, err := fetchHistoryByFriendlyName(url, query, metric_label, hours)
 			if err != nil {
 				log.Println("Error fetching metrics:", err)
 				continue
@@ -191,21 +192,26 @@ func main() {
 	var cfgFile string
 
 	rootCmd := &cobra.Command{
-		Use:   "promdash",
+		Use:   "textfana",
 		Short: "Terminal dashboard for Prometheus metrics",
 		Run: func(cmd *cobra.Command, args []string) {
-			url := viper.GetString("prom_url")
-			query := viper.GetString("prom_query")
-			runDashboard(url, query)
+			url := viper.GetString("url")
+			query := viper.GetString("query")
+			metric_label := model.LabelName(viper.GetString("label")) //"friendly_name"
+			hours := viper.GetInt("hours")                            //1
+			runDashboard(url, query, metric_label, hours)
 		},
 	}
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.promdash.yaml)")
-	rootCmd.PersistentFlags().String("prom-url", "", "Prometheus URL")
-	rootCmd.PersistentFlags().String("prom-query", "", "Prometheus query")
+	rootCmd.PersistentFlags().String("url", "", "Metric URL")
+	rootCmd.PersistentFlags().String("query", "", "query")
+	rootCmd.PersistentFlags().String("label", "name", "label")
+	rootCmd.PersistentFlags().Int("hours", 2, "hours")
 
-	viper.BindPFlag("prom_url", rootCmd.PersistentFlags().Lookup("prom-url"))
-	viper.BindPFlag("prom_query", rootCmd.PersistentFlags().Lookup("prom-query"))
+	viper.BindPFlag("url", rootCmd.PersistentFlags().Lookup("url"))
+	viper.BindPFlag("query", rootCmd.PersistentFlags().Lookup("query"))
+	viper.BindPFlag("label", rootCmd.PersistentFlags().Lookup("label"))
 
 	cobra.OnInitialize(func() {
 		if cfgFile != "" {
