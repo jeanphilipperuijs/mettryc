@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"math"
+	"os"
+	"sort"
+	"strings"
 	"time"
 
 	ui "github.com/gizak/termui/v3"
@@ -15,174 +20,187 @@ import (
 	"github.com/spf13/viper"
 )
 
-const maxPoints = 60 // last 60 points (~1 per minute)
+const (
+	refreshInterval = 10 * time.Second
+	queryStep       = time.Minute
+)
 
-type SensorHistory struct {
-	Values []float64
+type metricSeries struct {
+	title  string
+	values []float64
 }
 
-// fetchHistoryByFriendlyName queries last `hours` of data
-func fetchHistoryByFriendlyName(url, query string, metric_label model.LabelName, hours int) (map[string][]float64, error) {
+func fetchHistoryByFriendlyName(url, query string, metricLabel model.LabelName, hours int) (map[string]metricSeries, []string, error) {
 	client, err := promapi.NewClient(promapi.Config{Address: url})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	api := v1.NewAPI(client)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	end := time.Now()
 	r := v1.Range{
-		Start: time.Now().Add(time.Duration(-hours) * time.Hour),
-		End:   time.Now(),
-		Step:  time.Minute,
+		Start: end.Add(-time.Duration(hours) * time.Hour),
+		End:   end,
+		Step:  queryStep,
 	}
 
 	result, warnings, err := api.QueryRange(ctx, query, r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(warnings) > 0 {
-		fmt.Println("Warnings:", warnings)
-	}
-
 	matrix, ok := result.(model.Matrix)
 	if !ok {
-		return nil, fmt.Errorf("unexpected result type: %T", result)
+		return nil, nil, fmt.Errorf("unexpected result type: %T", result)
 	}
 
-	out := make(map[string][]float64)
+	seriesByKey := make(map[string]metricSeries, len(matrix))
 	for _, series := range matrix {
-		label := string(series.Metric[metric_label])
-		//label := string(series.Metric["instance"])
-		for _, sample := range series.Values {
-			out[label] = append(out[label], float64(sample.Value))
+		key := series.Metric.String()
+		title := string(series.Metric[metricLabel])
+		if title == "" {
+			title = key
 		}
+
+		values := make([]float64, 0, len(series.Values))
+		for _, sample := range series.Values {
+			value := float64(sample.Value)
+			if !math.IsNaN(value) && !math.IsInf(value, 0) {
+				values = append(values, value)
+			}
+		}
+		if len(values) == 0 {
+			continue
+		}
+		if len(values) == 1 {
+			values = append(values, values[0])
+		}
+		seriesByKey[key] = metricSeries{title: title, values: values}
 	}
 
-	return out, nil
+	warningMessages := make([]string, len(warnings))
+	for i, warning := range warnings {
+		warningMessages[i] = string(warning)
+	}
+	return seriesByKey, warningMessages, nil
 }
 
-// runDashboard initializes and runs terminal dashboard
-func runDashboard(url, query string, metric_label model.LabelName, hours int) {
+func runDashboard(url, query string, metricLabel model.LabelName, hours int) error {
 	if url == "" || query == "" {
-		log.Fatal("Metric URL and query must be provided")
+		return errors.New("Prometheus URL and query must be provided")
+	}
+	if hours <= 0 {
+		return errors.New("hours must be greater than zero")
 	}
 
 	if err := ui.Init(); err != nil {
-		log.Fatalf("failed to initialize termui: %v", err)
+		return fmt.Errorf("failed to initialize termui: %w", err)
 	}
 	defer ui.Close()
 
-	widgetsByLabel := make(map[string]*widgets.Plot)
-	histories := make(map[string]*SensorHistory)
-
 	grid := ui.NewGrid()
+	header := widgets.NewParagraph()
+	header.Border = false
+	emptyState := widgets.NewParagraph()
+	emptyState.Border = false
+	footer := widgets.NewParagraph()
+	footer.Border = false
+
+	plots := make(map[string]*widgets.Plot)
+	status := "Connecting..."
+	updatedAt := ""
 	termWidth, termHeight := ui.TerminalDimensions()
 	grid.SetRect(0, 0, termWidth, termHeight)
-	ui.Render(grid)
 
-	// Load initial history for last hour
-	initialData, err := fetchHistoryByFriendlyName(url, query, metric_label, hours)
-	if err != nil {
-		log.Println("Error fetching initial history:", err)
-	} else {
-		for label, data := range initialData {
-			histories[label] = &SensorHistory{Values: data}
-			w := widgets.NewPlot()
-			w.Title = label
-			w.Marker = widgets.MarkerBraille
-			w.LineColors = []ui.Color{ui.ColorCyan}
-			w.AxesColor = ui.ColorWhite
-			if len(data) < 2 {
-				data = append(data, data...)
+	render := func() {
+		header.Text = fmt.Sprintf(" Prometheus / Thanos  |  last %dh  |  %s", hours, query)
+		emptyState.Text = " No time series returned for this query."
+		footer.Text = fmt.Sprintf(" %s  |  q: quit", status)
+
+		rows := []interface{}{ui.NewRow(0.1, header)}
+		keys := make([]string, 0, len(plots))
+		for key := range plots {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+
+		if len(keys) == 0 {
+			rows = append(rows, ui.NewRow(0.8, emptyState))
+		} else {
+			rowCount := (len(keys) + 1) / 2
+			rowHeight := 0.8 / float64(rowCount)
+			for i := 0; i < len(keys); i += 2 {
+				columns := []interface{}{ui.NewCol(0.5, plots[keys[i]])}
+				if i+1 < len(keys) {
+					columns = append(columns, ui.NewCol(0.5, plots[keys[i+1]]))
+				}
+				rows = append(rows, ui.NewRow(rowHeight, columns...))
 			}
-			w.Data = [][]float64{data}
-			widgetsByLabel[label] = w
+		}
+		rows = append(rows, ui.NewRow(0.1, footer))
+		grid.Set(rows...)
+		ui.Clear()
+		ui.Render(grid)
+	}
+
+	refresh := func() {
+		latest, warnings, err := fetchHistoryByFriendlyName(url, query, metricLabel, hours)
+		if err != nil {
+			status = "Query failed: " + err.Error()
+			return
+		}
+
+		for key := range plots {
+			if _, exists := latest[key]; !exists {
+				delete(plots, key)
+			}
+		}
+		for key, series := range latest {
+			plot, exists := plots[key]
+			if !exists {
+				plot = widgets.NewPlot()
+				plot.Marker = widgets.MarkerBraille
+				plot.LineColors = []ui.Color{ui.ColorCyan}
+				plot.AxesColor = ui.ColorWhite
+				plots[key] = plot
+			}
+			plot.Title = series.title
+			plot.Data = [][]float64{series.values}
+		}
+
+		updatedAt = time.Now().Format("15:04:05")
+		status = "Updated " + updatedAt
+		if len(warnings) > 0 {
+			status += " | warning: " + strings.Join(warnings, "; ")
 		}
 	}
 
-	ticker := time.NewTicker(10 * time.Second)
+	render()
+	refresh()
+	render()
+
+	ticker := time.NewTicker(refreshInterval)
+	defer ticker.Stop()
 	uiEvents := ui.PollEvents()
 
 	for {
 		select {
 		case <-ticker.C:
-			latest, err := fetchHistoryByFriendlyName(url, query, metric_label, hours)
-			if err != nil {
-				log.Println("Error fetching metrics:", err)
-				continue
-			}
-
-			for label, data := range latest {
-				hist, exists := histories[label]
-				if !exists {
-					hist = &SensorHistory{}
-					histories[label] = hist
-				}
-
-				// Append new values, keep maxPoints
-				hist.Values = append(hist.Values, data...)
-				if len(hist.Values) > maxPoints {
-					hist.Values = hist.Values[len(hist.Values)-maxPoints:]
-				}
-
-				w, exists := widgetsByLabel[label]
-				if !exists {
-					w = widgets.NewPlot()
-					w.Title = label
-					w.Marker = widgets.MarkerBraille
-					w.LineColors = []ui.Color{ui.ColorCyan}
-					w.AxesColor = ui.ColorWhite
-					widgetsByLabel[label] = w
-				}
-
-				plotData := hist.Values
-				if len(plotData) < 2 {
-					plotData = append(plotData, plotData...)
-				}
-				w.Data = [][]float64{plotData}
-			}
-
-			// Build grid: 2 columns per row
-			rows := []interface{}{}
-			cols := []interface{}{}
-			i := 0
-			rowHeight := 1.0 / float64((len(widgetsByLabel)+1)/2)
-			for _, w := range widgetsByLabel {
-				cols = append(cols, ui.NewCol(0.5, w))
-				i++
-				if i%2 == 0 {
-					rows = append(rows, ui.NewRow(rowHeight, cols...))
-					cols = []interface{}{}
-				}
-			}
-			if len(cols) > 0 {
-				rows = append(rows, ui.NewRow(rowHeight, cols...))
-			}
-
-			grid.Set(rows...)
-			ui.Clear()
-			for _, w := range widgetsByLabel {
-				w.SetRect(0, 0, termWidth/2, 10)
-			}
-			ui.Render(grid)
-
-		case e := <-uiEvents:
-			switch e.Type {
+			refresh()
+			render()
+		case event := <-uiEvents:
+			switch event.Type {
 			case ui.KeyboardEvent:
-				if e.ID == "q" || e.ID == "<C-c>" {
-					return
+				if event.ID == "q" || event.ID == "<C-c>" {
+					return nil
 				}
 			case ui.ResizeEvent:
-				payload := e.Payload.(ui.Resize)
-				termWidth, termHeight = payload.Width, payload.Height
+				resize := event.Payload.(ui.Resize)
+				termWidth, termHeight = resize.Width, resize.Height
 				grid.SetRect(0, 0, termWidth, termHeight)
-				for _, w := range widgetsByLabel {
-					w.SetRect(0, 0, termWidth/2, 10)
-				}
-				ui.Clear()
-				ui.Render(grid)
+				render()
 			}
 		}
 	}
@@ -192,41 +210,52 @@ func main() {
 	var cfgFile string
 
 	rootCmd := &cobra.Command{
-		Use:   "textfana",
-		Short: "Terminal dashboard for Prometheus metrics",
-		Run: func(cmd *cobra.Command, args []string) {
-			url := viper.GetString("url")
-			query := viper.GetString("query")
-			metric_label := model.LabelName(viper.GetString("label")) //"friendly_name"
-			hours := viper.GetInt("hours")                            //1
-			runDashboard(url, query, metric_label, hours)
+		Use:   "prometui",
+		Short: "Terminal dashboard for Prometheus and Thanos metrics",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runDashboard(
+				viper.GetString("url"),
+				viper.GetString("query"),
+				model.LabelName(viper.GetString("label")),
+				viper.GetInt("hours"),
+			)
+		},
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if cfgFile != "" {
+				viper.SetConfigFile(cfgFile)
+			} else if home, err := os.UserHomeDir(); err == nil {
+				viper.AddConfigPath(home)
+				viper.SetConfigName(".promdash")
+			}
+			viper.SetConfigType("yaml")
+			viper.SetEnvPrefix("PROMETUI")
+			viper.AutomaticEnv()
+
+			if err := viper.ReadInConfig(); err != nil {
+				var notFound viper.ConfigFileNotFoundError
+				if !errors.As(err, &notFound) {
+					return fmt.Errorf("read config: %w", err)
+				}
+			}
+			return nil
 		},
 	}
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.promdash.yaml)")
-	rootCmd.PersistentFlags().String("url", "", "Metric URL")
-	rootCmd.PersistentFlags().String("query", "", "query")
-	rootCmd.PersistentFlags().String("label", "name", "label")
-	rootCmd.PersistentFlags().Int("hours", 2, "hours")
+	flags := rootCmd.PersistentFlags()
+	flags.StringVar(&cfgFile, "config", "", "config file (default is $HOME/.promdash.yaml)")
+	flags.String("url", "", "Prometheus or Thanos URL")
+	flags.String("query", "", "PromQL range query")
+	flags.String("label", "name", "series label to use as the graph title")
+	flags.Int("hours", 2, "time range to display in hours")
 
-	viper.BindPFlag("url", rootCmd.PersistentFlags().Lookup("url"))
-	viper.BindPFlag("query", rootCmd.PersistentFlags().Lookup("query"))
-	viper.BindPFlag("label", rootCmd.PersistentFlags().Lookup("label"))
-
-	cobra.OnInitialize(func() {
-		if cfgFile != "" {
-			viper.SetConfigFile(cfgFile)
-		} else {
-			viper.AddConfigPath("$HOME")
-			viper.SetConfigName(".promdash")
+	for _, name := range []string{"url", "query", "label", "hours"} {
+		if err := viper.BindPFlag(name, flags.Lookup(name)); err != nil {
+			log.Fatal(err)
 		}
-		viper.AutomaticEnv()
-		if err := viper.ReadInConfig(); err == nil {
-			fmt.Println("Using config file:", viper.ConfigFileUsed())
-		}
-	})
+	}
 
 	if err := rootCmd.Execute(); err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
