@@ -1,8 +1,8 @@
 # prometui
 
 `prometui` is a terminal dashboard for graphing Prometheus or Thanos range
-queries. It draws one plot per returned time series and refreshes the selected
-time range every 10 seconds.
+queries. It displays a navigable plot for each returned time series and
+refreshes the selected time range every 10 seconds.
 
 ## Run
 
@@ -18,6 +18,11 @@ Use the Prometheus HTTP API base URL for `--url` (for example,
 `https://thanos.example.com`). The query is evaluated at one-minute intervals.
 If a returned series does not have the selected label, its full label set is
 used as its plot title.
+
+The dashboard displays one series at a time so each graph uses the full
+terminal width. If a query returns multiple series, use the left/right arrow
+keys (or `p`/`n`) to switch between them. The graph samples the full requested
+time range to fit the terminal width.
 
 Press `q` or `Ctrl-C` to exit. The footer shows the last successful update,
 query errors, and any warnings returned by the server.

@@ -30,6 +30,22 @@ type metricSeries struct {
 	values []float64
 }
 
+func sampleValues(values []float64, maxPoints int) []float64 {
+	if len(values) <= maxPoints {
+		return values
+	}
+	if maxPoints < 2 {
+		maxPoints = 2
+	}
+
+	sampled := make([]float64, maxPoints)
+	for i := range sampled {
+		index := i * (len(values) - 1) / (maxPoints - 1)
+		sampled[i] = values[index]
+	}
+	return sampled
+}
+
 func fetchHistoryByFriendlyName(url, query string, metricLabel model.LabelName, hours int) (map[string]metricSeries, []string, error) {
 	client, err := promapi.NewClient(promapi.Config{Address: url})
 	if err != nil {
@@ -108,36 +124,39 @@ func runDashboard(url, query string, metricLabel model.LabelName, hours int) err
 	footer := widgets.NewParagraph()
 	footer.Border = false
 
-	plots := make(map[string]*widgets.Plot)
+	plot := widgets.NewPlot()
+	plot.Marker = widgets.MarkerBraille
+	plot.LineColors = []ui.Color{ui.ColorCyan}
+	plot.AxesColor = ui.ColorWhite
+	seriesByKey := make(map[string]metricSeries)
 	status := "Connecting..."
-	updatedAt := ""
+	selectedIndex := 0
 	termWidth, termHeight := ui.TerminalDimensions()
 	grid.SetRect(0, 0, termWidth, termHeight)
 
 	render := func() {
-		header.Text = fmt.Sprintf(" Prometheus / Thanos  |  last %dh  |  %s", hours, query)
-		emptyState.Text = " No time series returned for this query."
-		footer.Text = fmt.Sprintf(" %s  |  q: quit", status)
-
-		rows := []interface{}{ui.NewRow(0.1, header)}
-		keys := make([]string, 0, len(plots))
-		for key := range plots {
+		keys := make([]string, 0, len(seriesByKey))
+		for key := range seriesByKey {
 			keys = append(keys, key)
 		}
 		sort.Strings(keys)
+		if selectedIndex >= len(keys) {
+			selectedIndex = max(0, len(keys)-1)
+		}
 
+		header.Text = fmt.Sprintf(" Prometheus / Thanos  |  last %dh  |  %d series", hours, len(keys))
+		emptyState.Text = " No time series returned for this query."
+		footer.Text = status + "  |  ←/→: series  q: quit"
+
+		rows := []interface{}{ui.NewRow(0.1, header)}
 		if len(keys) == 0 {
 			rows = append(rows, ui.NewRow(0.8, emptyState))
 		} else {
-			rowCount := (len(keys) + 1) / 2
-			rowHeight := 0.8 / float64(rowCount)
-			for i := 0; i < len(keys); i += 2 {
-				columns := []interface{}{ui.NewCol(0.5, plots[keys[i]])}
-				if i+1 < len(keys) {
-					columns = append(columns, ui.NewCol(0.5, plots[keys[i+1]]))
-				}
-				rows = append(rows, ui.NewRow(rowHeight, columns...))
-			}
+			series := seriesByKey[keys[selectedIndex]]
+			plot.Title = fmt.Sprintf("%s  |  latest: %.4g  |  %d/%d",
+				series.title, series.values[len(series.values)-1], selectedIndex+1, len(keys))
+			plot.Data = [][]float64{sampleValues(series.values, termWidth-12)}
+			rows = append(rows, ui.NewRow(0.8, plot))
 		}
 		rows = append(rows, ui.NewRow(0.1, footer))
 		grid.Set(rows...)
@@ -152,26 +171,9 @@ func runDashboard(url, query string, metricLabel model.LabelName, hours int) err
 			return
 		}
 
-		for key := range plots {
-			if _, exists := latest[key]; !exists {
-				delete(plots, key)
-			}
-		}
-		for key, series := range latest {
-			plot, exists := plots[key]
-			if !exists {
-				plot = widgets.NewPlot()
-				plot.Marker = widgets.MarkerBraille
-				plot.LineColors = []ui.Color{ui.ColorCyan}
-				plot.AxesColor = ui.ColorWhite
-				plots[key] = plot
-			}
-			plot.Title = series.title
-			plot.Data = [][]float64{series.values}
-		}
+		seriesByKey = latest
 
-		updatedAt = time.Now().Format("15:04:05")
-		status = "Updated " + updatedAt
+		status = "Updated " + time.Now().Format("15:04:05")
 		if len(warnings) > 0 {
 			status += " | warning: " + strings.Join(warnings, "; ")
 		}
@@ -195,6 +197,16 @@ func runDashboard(url, query string, metricLabel model.LabelName, hours int) err
 			case ui.KeyboardEvent:
 				if event.ID == "q" || event.ID == "<C-c>" {
 					return nil
+				}
+				if len(seriesByKey) > 1 {
+					switch event.ID {
+					case "<Right>", "n":
+						selectedIndex = (selectedIndex + 1) % len(seriesByKey)
+						render()
+					case "<Left>", "p":
+						selectedIndex = (selectedIndex - 1 + len(seriesByKey)) % len(seriesByKey)
+						render()
+					}
 				}
 			case ui.ResizeEvent:
 				resize := event.Payload.(ui.Resize)
