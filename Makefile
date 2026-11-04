@@ -1,11 +1,11 @@
-.PHONY: build test clean release
+.PHONY: build test vet clean release
 
 BUILD_PATH := build
 FILENAME := prometui
 BINARY_NAME := $(BUILD_PATH)/$(FILENAME)
 
 VERSION := $(shell git describe --tags --always --dirty)
-LDFLAGS := -X main.Version=$(VERSION)
+LDFLAGS := -s -w -X main.Version=$(VERSION)
 
 TARGETS := \
     linux_amd64 \
@@ -15,12 +15,16 @@ TARGETS := \
     windows_amd64
 
 test:
-	go test -v ./...
+	go test ./...
 
-$(BUILD_PATH)/$(FILENAME)-%: main.go
+vet:
+	go vet ./...
+
+$(BUILD_PATH)/$(FILENAME)-%: $(wildcard *.go)
+	mkdir -p $(BUILD_PATH)
 	GOOS=$(word 1,$(subst _, ,$*)) \
 	GOARCH=$(word 2,$(subst _, ,$*)) \
-	go build -ldflags "$(LDFLAGS)" -o $@ $<
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $@ .
 
 build: $(foreach t,$(TARGETS),$(BINARY_NAME)-$(t))
 
@@ -28,16 +32,17 @@ clean:
 	rm -rf $(BUILD_PATH)
 
 # Release packages
-release: build
+release: test vet build
 	@for t in $(TARGETS); do \
 		platform=$$t; \
 		bin="$(BINARY_NAME)-$$platform"; \
 		if echo $$platform | grep -q windows; then \
-			zip -j "$(BUILD_PATH)/$(FILENAME)-$(VERSION)-$$platform.zip" "$$bin"; \
+			(cd $(BUILD_PATH) && zip -q "$(FILENAME)-$(VERSION)-$$platform.zip" "$(FILENAME)-$$platform"); \
 		else \
 			tar -C $(BUILD_PATH) -czf "$(BUILD_PATH)/$(FILENAME)-$(VERSION)-$$platform.tar.gz" "$(FILENAME)-$$platform"; \
 		fi; \
 	done
+	cd $(BUILD_PATH) && sha256sum $(FILENAME)-$(VERSION)-* > SHA256SUMS
 
 .PHONY: container
 
