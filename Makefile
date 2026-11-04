@@ -1,7 +1,7 @@
 .PHONY: build test vet clean release
 
 BUILD_PATH := build
-FILENAME := prometui
+FILENAME := mettryc
 BINARY_NAME := $(BUILD_PATH)/$(FILENAME)
 
 VERSION := $(shell git describe --tags --always --dirty)

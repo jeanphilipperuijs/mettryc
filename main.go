@@ -383,7 +383,7 @@ func main() {
 	var colorFlag string
 
 	rootCmd := &cobra.Command{
-		Use:     "prometui",
+		Use:     "mettryc",
 		Short:   "Terminal dashboard for Prometheus and Thanos metrics",
 		Version: Version,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -409,10 +409,10 @@ func main() {
 				viper.SetConfigFile(cfgFile)
 			} else if home, err := os.UserHomeDir(); err == nil {
 				viper.AddConfigPath(home)
-				viper.SetConfigName(".promdash")
+				viper.SetConfigName(".mettryc")
 			}
 			viper.SetConfigType("yaml")
-			viper.SetEnvPrefix("PROMETUI")
+			viper.SetEnvPrefix("METTRYC")
 			viper.AutomaticEnv()
 
 			if err := viper.ReadInConfig(); err != nil {
@@ -426,7 +426,7 @@ func main() {
 	}
 
 	flags := rootCmd.PersistentFlags()
-	flags.StringVar(&cfgFile, "config", "", "config file (default is $HOME/.promdash.yaml)")
+	flags.StringVar(&cfgFile, "config", "", "config file (default is $HOME/.mettryc.yaml)")
 	flags.String("url", "", "Prometheus or Thanos URL")
 	flags.String("query", "", "PromQL range query")
 	flags.String("label", "name", "series label to use as the graph title")

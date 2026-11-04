@@ -5,7 +5,7 @@ go run . \
   --label job \
   --hours 2
 
-./build/prometui-linux_amd64 \
+./build/mettryc-linux_amd64 \
   --url http://localhost:9090 \
   --query "up" \
   --label friendly_name \

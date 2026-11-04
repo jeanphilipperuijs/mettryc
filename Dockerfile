@@ -5,8 +5,8 @@ WORKDIR /app
 COPY ./go.* /app/
 COPY ./main.go /app/
 
-RUN go build -o /app/main main.go
+RUN go build -trimpath -o /app/mettryc .
 #RUN make build
 FROM scratch
-COPY --from=builder /app/main /usr/bin/prometui
-ENTRYPOINT ["/usr/bin/prometui"]
+COPY --from=builder /app/mettryc /usr/bin/mettryc
+ENTRYPOINT ["/usr/bin/mettryc"]

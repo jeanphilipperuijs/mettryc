@@ -1,6 +1,6 @@
-# prometui
+# mettryc
 
-`prometui` is a terminal dashboard for graphing Prometheus or Thanos range
+`mettryc` is a terminal dashboard for graphing Prometheus or Thanos range
 queries. It displays a navigable plot for each returned time series and
 refreshes the selected time range every 10 seconds.
 
@@ -37,9 +37,9 @@ switch pages; resizing the terminal updates the layout.
 | `--colors` | `cyan,yellow,green,magenta,red,blue,208,201` | Comma-separated color names or terminal color numbers (0-255). |
 | `--refresh` | `10s` | Refresh interval as a Go duration, such as `30s` or `1m`. |
 
-These settings can also be set in the YAML config or with `PROMETUI_` environment
-variables, for example `PROMETUI_REFRESH=30s`.
-Run `prometui --help` for all options or `prometui --version` to show the
+These settings can also be set in the YAML config or with `METTRYC_` environment
+variables, for example `METTRYC_REFRESH=30s`.
+Run `mettryc --help` for all options or `mettryc --version` to show the
 embedded version.
 
 Press `q` or `Ctrl-C` to exit. The footer shows the last successful update,
@@ -47,7 +47,7 @@ query errors, and any warnings returned by the server.
 
 ## Configuration
 
-Options can be passed as flags, set in `$HOME/.promdash.yaml`, or supplied as
+Options can be passed as flags, set in `$HOME/.mettryc.yaml`, or supplied as
 environment variables. Flags take precedence over environment variables and
 the config file.
 
@@ -63,9 +63,9 @@ refresh: 10s
 ```
 
 ```sh
-export PROMETUI_URL=http://localhost:9090
-export PROMETUI_QUERY='sum by (job) (rate(prometheus_http_requests_total[5m]))'
-export PROMETUI_REFRESH=30s
+export METTRYC_URL=http://localhost:9090
+export METTRYC_QUERY='sum by (job) (rate(prometheus_http_requests_total[5m]))'
+export METTRYC_REFRESH=30s
 ```
 
 Use `--config path/to/config.yaml` to load a different config file. See

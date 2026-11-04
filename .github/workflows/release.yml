@@ -48,21 +48,21 @@ jobs:
         run: |
           set -eu
           mkdir -p dist/package
-          binary="prometui_${GOOS}_${GOARCH}"
+          binary="mettryc_${GOOS}_${GOARCH}"
           GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
             -ldflags "-s -w -X main.Version=${VERSION}" \
             -o "dist/package/$binary" .
           if [ "$GOOS" = "windows" ]; then
             mv "dist/package/$binary" "dist/package/${binary}.exe"
-            (cd dist/package && zip -q "../prometui_${VERSION}_${GOOS}_${GOARCH}.zip" "${binary}.exe")
+            (cd dist/package && zip -q "../mettryc_${VERSION}_${GOOS}_${GOARCH}.zip" "${binary}.exe")
           else
-            tar -C dist/package -czf "dist/prometui_${VERSION}_${GOOS}_${GOARCH}.tar.gz" "$binary"
+            tar -C dist/package -czf "dist/mettryc_${VERSION}_${GOOS}_${GOARCH}.tar.gz" "$binary"
           fi
-          (cd dist && sha256sum "prometui_${VERSION}_${GOOS}_${GOARCH}.${ARCHIVE}" > "prometui_${VERSION}_${GOOS}_${GOARCH}.${ARCHIVE}.sha256")
+          (cd dist && sha256sum "mettryc_${VERSION}_${GOOS}_${GOARCH}.${ARCHIVE}" > "mettryc_${VERSION}_${GOOS}_${GOARCH}.${ARCHIVE}.sha256")
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/prometui_*
+          path: dist/mettryc_*
           if-no-files-found: error
 
   publish:
