@@ -27,7 +27,7 @@ const (
 	minLegendColWidth      = 32
 	minPlotWidth           = 50
 	minPlotHeight          = 8
-	maxSeriesPerPage       = 8
+	maxSeriesPerPage       = 32
 	dashboardChrome        = 2
 	defaultColors          = "cyan,yellow,green,magenta,red,blue,208,201"
 )
