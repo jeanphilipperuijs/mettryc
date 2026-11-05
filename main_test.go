@@ -47,6 +47,7 @@ func TestCalculateDashboardLayout(t *testing.T) {
 		{name: "wide merged", width: 80, height: 24, pagination: 8, merge: true, wantColumns: 2, wantPerPage: 8, wantRows: 4},
 		{name: "short merged", width: 80, height: 12, pagination: 8, merge: true, wantColumns: 2, wantPerPage: 4, wantRows: 2},
 		{name: "user pagination limit", width: 300, height: 60, pagination: 2, merge: true, wantColumns: 2, wantPerPage: 2, wantRows: 1},
+		{name: "32 series merged", width: 120, height: 80, pagination: 32, merge: true, wantColumns: 2, wantPerPage: 32, wantRows: 16},
 		{name: "unmerged grid", width: 100, height: 30, pagination: 8, merge: false, wantColumns: 2, wantPerPage: 6, wantRows: 3},
 		{name: "unmerged columns respect pagination", width: 1000, height: 40, pagination: 3, merge: false, wantColumns: 3, wantPerPage: 3, wantRows: 4},
 	}
@@ -103,6 +104,23 @@ func TestParseColors(t *testing.T) {
 	want := []ui.Color{ui.ColorCyan, ui.Color(208), ui.ColorRed}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseColors() = %v, want %v", got, want)
+	}
+}
+
+func TestDefaultColorsSupport32Series(t *testing.T) {
+	colors, err := parseColors(defaultColors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(colors) != maxSeriesPerPage {
+		t.Fatalf("default color count = %d, want %d", len(colors), maxSeriesPerPage)
+	}
+	seen := make(map[ui.Color]bool, len(colors))
+	for _, color := range colors {
+		if seen[color] {
+			t.Errorf("default palette contains duplicate color %d", color)
+		}
+		seen[color] = true
 	}
 }
 

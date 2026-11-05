@@ -29,7 +29,10 @@ const (
 	minPlotHeight          = 8
 	maxSeriesPerPage       = 32
 	dashboardChrome        = 2
-	defaultColors          = "cyan,yellow,green,magenta,red,blue,208,201"
+	defaultColors          = "cyan,yellow,green,magenta,red,blue,208,201," +
+		"46,51,45,50,82,118,154,190," +
+		"226,220,214,202,196,160,124,129," +
+		"165,177,213,207,198,197,203,111"
 )
 
 var Version = "dev"
@@ -431,7 +434,7 @@ func main() {
 	flags.String("query", "", "PromQL range query")
 	flags.String("label", "name", "series label to use as the graph title")
 	flags.Int("hours", 2, "time range to display in hours")
-	flags.Int("pagination", maxSeriesPerPage, "maximum series per page (1-8; limited by terminal size)")
+	flags.Int("pagination", maxSeriesPerPage, "maximum series per page (1-32; limited by terminal size)")
 	flags.Bool("merge", true, "overlay series in one chart; false shows separate charts")
 	flags.StringVar(&colorFlag, "colors", defaultColors, "comma-separated chart colors (names or 0-255 values)")
 	flags.Duration("refresh", defaultRefreshInterval, "dashboard refresh interval (for example 10s or 1m)")

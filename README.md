@@ -51,15 +51,18 @@ variables, which take precedence over the YAML file and defaults.
 | PromQL query | Yes | `--query QUERY` | `METTRYC_QUERY` | `query` | May be private if it contains internal or tenant details |
 | Series title label | No (default: `name`) | `--label LABEL` | `METTRYC_LABEL` | `label` | Public |
 | Time range in hours | No (default: `2`) | `--hours HOURS` | `METTRYC_HOURS` | `hours` | Public |
-| Maximum series per page | No (default: `8`; range: 1-8) | `--pagination N` | `METTRYC_PAGINATION` | `pagination` | Public |
+| Maximum series per page | No (default: `32`; range: 1-32, limited by terminal size) | `--pagination N` | `METTRYC_PAGINATION` | `pagination` | Public |
 | Overlay series in one chart | No (default: `true`) | `--merge` / `--merge=false` | `METTRYC_MERGE` | `merge` | Public |
-| Chart colors | No (default: `cyan,yellow,green,magenta,red,blue,208,201`) | `--colors COLORS` | `METTRYC_COLORS` | `colors` | Public |
+| Chart colors | No (default: 32-color palette) | `--colors COLORS` | `METTRYC_COLORS` | `colors` | Public |
 | Refresh interval | No (default: `10s`) | `--refresh DURATION` | `METTRYC_REFRESH` | `refresh` | Public |
 | Config file location | No (default: `$HOME/.mettryc.yaml`) | `--config PATH` | Not supported | Not supported | Private if the file contains private values |
 
 `--config` selects a YAML file; it is not a setting inside that file. Protect
 config files and environment variables containing private endpoint or query
-details. The app has no separate username, password, or token setting.
+details. The app has no separate username, password, or token setting. The
+default palette provides 32 distinct colors; if you provide fewer colors, they
+repeat for additional series. A 256-color terminal is recommended for the full
+palette.
 
 ```yaml
 url: http://localhost:9090
