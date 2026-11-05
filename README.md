@@ -72,6 +72,17 @@ colors: cyan,yellow,green,magenta,red,blue,208,201
 refresh: 10s
 ```
 
+For example, save this as `temperature.yaml` to run a Thanos query:
+
+```yaml
+url: http://localhost:9090
+query: "up"
+label: friendly_name
+hours: 6
+```
+
+Load it with `go run . --config temperature.yaml`.
+
 ```sh
 export METTRYC_URL=http://localhost:9090
 export METTRYC_QUERY='sum by (job) (rate(prometheus_http_requests_total[5m]))'
