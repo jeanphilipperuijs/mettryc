@@ -1,6 +1,6 @@
 module github.com/jeanphilipperuijs/mettryc
 
-go 1.24.9
+go 1.27.0
 
 require (
 	github.com/gizak/termui/v3 v3.1.0
