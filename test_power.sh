@@ -3,4 +3,4 @@
   --url http://localhost:9090 \
   --query 'up' \
   --label friendly_name \
-  --hours 1
+  --hours 48

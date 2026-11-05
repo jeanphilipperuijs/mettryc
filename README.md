@@ -7,7 +7,7 @@ refreshes the selected time range every 10 seconds.
 ## Run
 
 ```sh
-go run . \
+go run ./cmd/mettryc \
   --url http://localhost:9090 \
   --query 'sum by (job) (rate(prometheus_http_requests_total[5m]))' \
   --label job \
@@ -24,9 +24,10 @@ If a returned series does not have the selected label, its full label set is
 used as its plot title.
 
 The dashboard overlays series in a full-width graph by default, with a
-color-coded legend and latest value for each line. Page size adapts to
-terminal width and height. Use the left/right arrow keys (or `p`/`n`) to
-switch pages; resizing the terminal updates the layout.
+color-coded legend and latest value for each line. The horizontal axis shows
+sparse local-time labels (`HH:MM`) spaced to fit the chart. Page size adapts to
+terminal width and height. Use the left/right arrow keys (or `p`/`n`) to switch
+pages; resizing the terminal updates the layout.
 
 ## Configuration
 
@@ -84,7 +85,7 @@ label: friendly_name
 hours: 6
 ```
 
-Load it with `go run . --config temperature.yaml`.
+Load it with `go run ./cmd/mettryc --config temperature.yaml`.
 
 ```sh
 export METTRYC_URL=http://localhost:9090
@@ -101,6 +102,9 @@ query errors, and any warnings returned by the server. See
 [examples.md](./examples.md) for more PromQL examples.
 
 ## Development and releases
+
+The CLI entry point is in `cmd/mettryc`; the application implementation is in
+`internal/mettryc`.
 
 Run `make test` and `make vet` before submitting changes. See
 [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidance and

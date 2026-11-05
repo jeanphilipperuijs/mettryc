@@ -1,4 +1,4 @@
-package main
+package mettryc
 
 import (
 	"reflect"
@@ -61,8 +61,8 @@ func TestCalculateDashboardLayout(t *testing.T) {
 					tt.width, tt.height, tt.pagination, tt.merge,
 					got, tt.wantColumns, tt.wantPerPage, tt.wantRows)
 			}
-			if got.seriesPerPage > maxSeriesPerPage {
-				t.Fatalf("series per page = %d, exceeds max %d", got.seriesPerPage, maxSeriesPerPage)
+			if got.seriesPerPage > MaxSeriesPerPage {
+				t.Fatalf("series per page = %d, exceeds max %d", got.seriesPerPage, MaxSeriesPerPage)
 			}
 		})
 	}
@@ -97,23 +97,23 @@ func TestColorForSeriesIsStableAcrossPages(t *testing.T) {
 }
 
 func TestParseColors(t *testing.T) {
-	got, err := parseColors(" cyan, 208,red ")
+	got, err := ParseColors(" cyan, 208,red ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []ui.Color{ui.ColorCyan, ui.Color(208), ui.ColorRed}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("parseColors() = %v, want %v", got, want)
+		t.Fatalf("ParseColors() = %v, want %v", got, want)
 	}
 }
 
 func TestDefaultColorsSupport32Series(t *testing.T) {
-	colors, err := parseColors(defaultColors)
+	colors, err := ParseColors(DefaultColors)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(colors) != maxSeriesPerPage {
-		t.Fatalf("default color count = %d, want %d", len(colors), maxSeriesPerPage)
+	if len(colors) != MaxSeriesPerPage {
+		t.Fatalf("default color count = %d, want %d", len(colors), MaxSeriesPerPage)
 	}
 	seen := make(map[ui.Color]bool, len(colors))
 	for _, color := range colors {
@@ -126,8 +126,8 @@ func TestDefaultColorsSupport32Series(t *testing.T) {
 
 func TestParseColorsRejectsInvalidValues(t *testing.T) {
 	for _, value := range []string{"", "cyan,,red", "orange", "256", "-1"} {
-		if _, err := parseColors(value); err == nil {
-			t.Errorf("parseColors(%q) succeeded, want error", value)
+		if _, err := ParseColors(value); err == nil {
+			t.Errorf("ParseColors(%q) succeeded, want error", value)
 		}
 	}
 }
@@ -140,26 +140,26 @@ func TestTruncateLabel(t *testing.T) {
 }
 
 func TestRunDashboardValidatesOptions(t *testing.T) {
-	options := dashboardOptions{
-		pagination: 1,
-		merge:      true,
-		colors:     []ui.Color{ui.ColorCyan},
-		refresh:    time.Second,
+	options := Options{
+		Pagination: 1,
+		Merge:      true,
+		Colors:     []ui.Color{ui.ColorCyan},
+		Refresh:    time.Second,
 	}
 	tests := []struct {
 		name    string
-		options dashboardOptions
+		options Options
 	}{
-		{name: "pagination too small", options: dashboardOptions{pagination: 0, colors: options.colors, refresh: options.refresh}},
-		{name: "pagination too large", options: dashboardOptions{pagination: maxSeriesPerPage + 1, colors: options.colors, refresh: options.refresh}},
-		{name: "no colors", options: dashboardOptions{pagination: 1, refresh: options.refresh}},
-		{name: "invalid refresh", options: dashboardOptions{pagination: 1, colors: options.colors}},
+		{name: "pagination too small", options: Options{Pagination: 0, Colors: options.Colors, Refresh: options.Refresh}},
+		{name: "pagination too large", options: Options{Pagination: MaxSeriesPerPage + 1, Colors: options.Colors, Refresh: options.Refresh}},
+		{name: "no colors", options: Options{Pagination: 1, Refresh: options.Refresh}},
+		{name: "invalid refresh", options: Options{Pagination: 1, Colors: options.Colors}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := runDashboard("http://localhost", "up", "job", 1, tt.options)
+			err := Run("http://localhost", "up", "job", 1, tt.options)
 			if err == nil {
-				t.Fatal("runDashboard() succeeded, want validation error")
+				t.Fatal("Run() succeeded, want validation error")
 			}
 		})
 	}
@@ -191,5 +191,54 @@ func TestSampleValuesKeepsAtLeastTwoEndpoints(t *testing.T) {
 	want := []float64{1, 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("sampleValues() = %v, want %v", got, want)
+	}
+}
+
+func TestSampleMetricSeriesKeepsTimestampsAligned(t *testing.T) {
+	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
+	series := metricSeries{
+		title:      "temperature",
+		values:     []float64{1, 2, 3, 4, 5},
+		timestamps: []time.Time{start, start.Add(time.Minute), start.Add(2 * time.Minute), start.Add(3 * time.Minute), start.Add(4 * time.Minute)},
+	}
+
+	got := sampleMetricSeries(series, 3)
+	if !reflect.DeepEqual(got.values, []float64{1, 3, 5}) {
+		t.Fatalf("sampled values = %v, want [1 3 5]", got.values)
+	}
+	wantTimes := []time.Time{start, start.Add(2 * time.Minute), start.Add(4 * time.Minute)}
+	if !reflect.DeepEqual(got.timestamps, wantTimes) {
+		t.Fatalf("sampled timestamps = %v, want %v", got.timestamps, wantTimes)
+	}
+}
+
+func TestTimeAxisTicksStaySparseAndUseShortTimes(t *testing.T) {
+	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.Local)
+	timestamps := make([]time.Time, 10)
+	for i := range timestamps {
+		timestamps[i] = start.Add(time.Duration(i) * time.Minute)
+	}
+
+	got := timeAxisTicks(timestamps, 40)
+	want := []timeAxisTick{
+		{index: 0, label: "12:00"},
+		{index: 9, label: "12:09"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeAxisTicks() = %v, want %v", got, want)
+	}
+}
+
+func TestTimeAxisTicksHandleNarrowCharts(t *testing.T) {
+	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.Local)
+	timestamps := make([]time.Time, 5)
+	for i := range timestamps {
+		timestamps[i] = start.Add(time.Duration(i) * time.Minute)
+	}
+
+	got := timeAxisTicks(timestamps, 5)
+	want := []timeAxisTick{{index: 2, label: "12:02"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeAxisTicks() = %v, want %v", got, want)
 	}
 }
