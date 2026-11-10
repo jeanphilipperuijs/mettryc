@@ -48,7 +48,7 @@ release: test vet build
 
 .PHONY: container
 
-REGISTRY := regist.ruijs.fr
+REGISTRY := localhost:5000
 IMAGE_NAME := muur
 TAG := $(shell git describe --tags --always --dirty)
 PLATFORMS := linux/amd64,linux/arm64
