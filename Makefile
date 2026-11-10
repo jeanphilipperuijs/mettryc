@@ -54,22 +54,22 @@ BUILDER := muur-builder
 
 container:
 	# 1. Create builder (ignore if exists)
-	#@podman buildx inspect ${BUILDER} >/dev/null 2>&1 || podman buildx create ${BUILDER}
-	#@podman buildx use ${BUILDER}
-	#@podman buildx inspect --bootstrap
+	#@docker buildx inspect ${BUILDER} >/dev/null 2>&1 || docker buildx create ${BUILDER}
+	#@docker buildx use ${BUILDER}
+	#@docker buildx inspect --bootstrap
 	
 	# 2. Build images for each arch locally
-	podman buildx build \
+	docker buildx build \
 		--platform linux/amd64 \
 		--tag ${REGISTRY}/${IMAGE_NAME}:${TAG}-amd64 \
 		--load \
 		.
-	podman buildx build \
+	docker buildx build \
 		--platform linux/arm64 \
 		--tag ${REGISTRY}/${IMAGE_NAME}:${TAG}-arm64 \
 		--load \
 		.
 
 	# 3. Push separately
-	podman push ${REGISTRY}/${IMAGE_NAME}:${TAG}-amd64
-	podman push ${REGISTRY}/${IMAGE_NAME}:${TAG}-arm64
+	docker push ${REGISTRY}/${IMAGE_NAME}:${TAG}-amd64
+	docker push ${REGISTRY}/${IMAGE_NAME}:${TAG}-arm64
