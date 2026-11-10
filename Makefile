@@ -20,11 +20,13 @@ test:
 vet:
 	go vet ./...
 
-$(BUILD_PATH)/$(FILENAME)-%: $(wildcard *.go)
+GO_SOURCES := $(shell find cmd internal -type f -name '*.go')
+
+$(BUILD_PATH)/$(FILENAME)-%: $(GO_SOURCES) go.mod go.sum
 	mkdir -p $(BUILD_PATH)
 	GOOS=$(word 1,$(subst _, ,$*)) \
 	GOARCH=$(word 2,$(subst _, ,$*)) \
-	go build -trimpath -ldflags "$(LDFLAGS)" -o $@ .
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $@ ./cmd/mettryc
 
 build: $(foreach t,$(TARGETS),$(BINARY_NAME)-$(t))
 

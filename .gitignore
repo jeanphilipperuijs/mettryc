@@ -1,3 +1,5 @@
 debug
+dev
+tests
 build
 .env
