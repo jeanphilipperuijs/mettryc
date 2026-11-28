@@ -27,7 +27,13 @@ The dashboard overlays series in a full-width graph by default, with a
 color-coded legend and latest value for each line. The horizontal axis shows
 sparse local-time labels (`HH:MM`) spaced to fit the chart. Page size adapts to
 terminal width and height. Use the left/right arrow keys (or `p`/`n`) to switch
-pages; resizing the terminal updates the layout.
+pages; `+`/`-` zooms the horizontal axis around the latest data, and `0`
+returns to the full range. Press `h` to open the saved query history, then use
+up/down or `j`/`k` and Enter to run a query. Resizing the terminal updates the
+layout.
+
+Queries are appended to `~/.mettryc_history`. Run `mettryc --history` to list
+the saved queries, newest entries last.
 
 ## Configuration
 
@@ -56,6 +62,7 @@ variables, which take precedence over the YAML file and defaults.
 | Overlay series in one chart | No (default: `true`) | `--merge` / `--merge=false` | `METTRYC_MERGE` | `merge` | Public |
 | Chart colors | No (default: 32-color palette) | `--colors COLORS` | `METTRYC_COLORS` | `colors` | Public |
 | Refresh interval | No (default: `10s`) | `--refresh DURATION` | `METTRYC_REFRESH` | `refresh` | Public |
+| List query history | No | `--history` | Not supported | Not supported | Private if saved queries contain sensitive PromQL |
 | Config file location | No (default: `$HOME/.mettryc.yaml`) | `--config PATH` | Not supported | Not supported | Private if the file contains private values |
 
 `--config` selects a YAML file; it is not a setting inside that file. Protect

@@ -17,13 +17,32 @@ var Version = "dev"
 func main() {
 	var cfgFile string
 	var colorFlag string
+	var showHistory bool
 
 	rootCmd := &cobra.Command{
 		Use:     "mettryc",
 		Short:   "Terminal dashboard for Prometheus and Thanos metrics",
 		Version: Version,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if showHistory {
+				historyPath, err := mettryc.DefaultQueryHistoryPath()
+				if err != nil {
+					return err
+				}
+				history, err := mettryc.LoadQueryHistory(historyPath)
+				if err != nil {
+					return err
+				}
+				for i := len(history) - 1; i >= 0; i-- {
+					fmt.Println(history[i])
+				}
+				return nil
+			}
 			colors, err := mettryc.ParseColors(viper.GetString("colors"))
+			if err != nil {
+				return err
+			}
+			historyPath, err := mettryc.DefaultQueryHistoryPath()
 			if err != nil {
 				return err
 			}
@@ -33,10 +52,11 @@ func main() {
 				model.LabelName(viper.GetString("label")),
 				viper.GetInt("hours"),
 				mettryc.Options{
-					Pagination: viper.GetInt("pagination"),
-					Merge:      viper.GetBool("merge"),
-					Colors:     colors,
-					Refresh:    viper.GetDuration("refresh"),
+					Pagination:  viper.GetInt("pagination"),
+					Merge:       viper.GetBool("merge"),
+					Colors:      colors,
+					Refresh:     viper.GetDuration("refresh"),
+					HistoryPath: historyPath,
 				},
 			)
 		},
@@ -71,6 +91,7 @@ func main() {
 	flags.Bool("merge", true, "overlay series in one chart; false shows separate charts")
 	flags.StringVar(&colorFlag, "colors", mettryc.DefaultColors, "comma-separated chart colors (names or 0-255 values)")
 	flags.Duration("refresh", mettryc.DefaultRefreshInterval, "dashboard refresh interval (for example 10s or 1m)")
+	flags.BoolVar(&showHistory, "history", false, "list recently used PromQL queries")
 
 	for _, name := range []string{"url", "query", "label", "hours", "pagination", "merge", "colors", "refresh"} {
 		if err := viper.BindPFlag(name, flags.Lookup(name)); err != nil {

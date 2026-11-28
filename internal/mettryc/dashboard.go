@@ -27,10 +27,11 @@ type dashboardLayout struct {
 }
 
 type Options struct {
-	Pagination int
-	Merge      bool
-	Colors     []ui.Color
-	Refresh    time.Duration
+	Pagination  int
+	Merge       bool
+	Colors      []ui.Color
+	Refresh     time.Duration
+	HistoryPath string
 }
 
 func calculateDashboardLayout(width, height, pagination int, merge bool) dashboardLayout {
@@ -112,10 +113,33 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 	seriesByKey := make(map[string]metricSeries)
 	status := "Connecting..."
 	page := 0
+	xZoomLevel := 1
+	historyMode := false
+	history, historyErr := LoadQueryHistory(options.HistoryPath)
+	if historyErr != nil {
+		status = "History unavailable: " + historyErr.Error()
+	}
+	historyList := widgets.NewList()
+	historyList.Title = "Query history"
+	historyList.SelectedRowStyle = ui.NewStyle(ui.ColorBlack, ui.ColorCyan)
+	historyList.Rows = history
 	termWidth, termHeight := ui.TerminalDimensions()
 	grid.SetRect(0, 0, termWidth, termHeight)
 
 	render := func() {
+		if historyMode {
+			header.Text = " Prometheus / Thanos"
+			footer.Text = " ↑/↓ or j/k: select  Enter: run  h/Esc: close"
+			rows := []interface{}{
+				ui.NewRow(1/float64(termHeight), header),
+				ui.NewRow(float64(max(1, termHeight-dashboardChrome))/float64(termHeight), historyList),
+				ui.NewRow(1/float64(termHeight), footer),
+			}
+			setGridRows(grid, rows)
+			ui.Clear()
+			ui.Render(grid)
+			return
+		}
 		keys := make([]string, 0, len(seriesByKey))
 		for key := range seriesByKey {
 			keys = append(keys, key)
@@ -130,7 +154,8 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 
 		header.Text = fmt.Sprintf(" Prometheus / Thanos  |  last %dh  |  %d series", hours, len(keys))
 		emptyState.Text = " No time series returned for this query."
-		footer.Text = fmt.Sprintf("%s  |  ←/→: page (%d/%d)  q: quit", status, page+1, pageCount)
+		footer.Text = fmt.Sprintf("%s  |  ←/→: page (%d/%d)  +/-: x zoom  0: reset  h: history  q: quit",
+			status, page+1, pageCount)
 
 		rows := []interface{}{ui.NewRow(1/float64(termHeight), header)}
 		if len(keys) == 0 {
@@ -149,6 +174,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 				plot.Data = make([][]float64, 0, len(pageKeys))
 				for i, key := range pageKeys {
 					series := seriesByKey[key]
+					series = zoomMetricSeries(series, xZoomLevel)
 					sampled := sampleMetricSeries(series, termWidth-12)
 					plot.LineColors[i] = colorForSeries(first+i, options.Colors)
 					plot.Data = append(plot.Data, sampled.values)
@@ -183,6 +209,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 					plotColumns := make([]interface{}, 0, layout.columns)
 					for j := i; j < min(i+layout.columns, len(pageKeys)); j++ {
 						series := seriesByKey[pageKeys[j]]
+						series = zoomMetricSeries(series, xZoomLevel)
 						sampled := sampleMetricSeries(series, termWidth/layout.columns-12)
 						plot := &timestampPlot{
 							Plot:       widgets.NewPlot(),
@@ -215,6 +242,9 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 		seriesByKey = latest
 
 		status = "Updated " + time.Now().Format("15:04:05")
+		if err := AppendQueryHistory(options.HistoryPath, query); err != nil {
+			status += " | history unavailable: " + err.Error()
+		}
 		if len(warnings) > 0 {
 			status += " | warning: " + strings.Join(warnings, "; ")
 		}
@@ -238,6 +268,60 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 			case ui.KeyboardEvent:
 				if event.ID == "q" || event.ID == "<C-c>" {
 					return nil
+				}
+				if historyMode {
+					switch event.ID {
+					case "h", "<Escape>", "<Esc>":
+						historyMode = false
+						render()
+					case "<Up>", "k":
+						historyList.ScrollUp()
+						render()
+					case "<Down>", "j":
+						historyList.ScrollDown()
+						render()
+					case "<Enter>":
+						if len(historyList.Rows) > 0 {
+							query = historyList.Rows[historyList.SelectedRow]
+							historyMode = false
+							xZoomLevel = 1
+							page = 0
+							refresh()
+							render()
+						}
+					}
+					continue
+				}
+				switch event.ID {
+				case "h":
+					history, historyErr = LoadQueryHistory(options.HistoryPath)
+					if historyErr != nil {
+						status = "History unavailable: " + historyErr.Error()
+					} else {
+						historyList.Rows = history
+						historyList.SelectedRow = max(0, len(history)-1)
+					}
+					historyMode = true
+					render()
+					continue
+				case "+", "=":
+					if xZoomLevel < 32 {
+						xZoomLevel *= 2
+						render()
+					}
+					continue
+				case "-", "_":
+					if xZoomLevel > 1 {
+						xZoomLevel /= 2
+						render()
+					}
+					continue
+				case "0":
+					if xZoomLevel != 1 {
+						xZoomLevel = 1
+						render()
+					}
+					continue
 				}
 				layout := calculateDashboardLayout(termWidth, termHeight, options.Pagination, options.Merge)
 				perPage := layout.seriesPerPage

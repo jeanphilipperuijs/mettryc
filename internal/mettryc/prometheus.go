@@ -1,9 +1,14 @@
 package mettryc
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	promapi "github.com/prometheus/client_golang/api"
@@ -17,6 +22,86 @@ type metricSeries struct {
 	title      string
 	values     []float64
 	timestamps []time.Time
+}
+
+func DefaultQueryHistoryPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".mettryc_history"), nil
+}
+
+func LoadQueryHistory(path string) ([]string, error) {
+	if path == "" {
+		var err error
+		path, err = DefaultQueryHistoryPath()
+		if err != nil {
+			return nil, err
+		}
+	}
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	seen := make(map[string]bool)
+	history := make([]string, 0)
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		query := strings.TrimSpace(scanner.Text())
+		if query != "" && !seen[query] {
+			history = append(history, query)
+			seen[query] = true
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return history, nil
+}
+
+func AppendQueryHistory(path, query string) error {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil
+	}
+	if path == "" {
+		var err error
+		path, err = DefaultQueryHistoryPath()
+		if err != nil {
+			return err
+		}
+	}
+	history, err := LoadQueryHistory(path)
+	if err != nil {
+		return err
+	}
+	for i, existing := range history {
+		if existing == query {
+			history = append(history[:i], history[i+1:]...)
+			break
+		}
+	}
+	history = append(history, query)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	for _, entry := range history {
+		if _, err := fmt.Fprintln(file, entry); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func sampleIndices(length, maxPoints int) []int {
@@ -45,6 +130,23 @@ func sampleValues(values []float64, maxPoints int) []float64 {
 		sampled[i] = values[index]
 	}
 	return sampled
+}
+
+func zoomMetricSeries(series metricSeries, zoomLevel int) metricSeries {
+	if zoomLevel <= 1 || len(series.values) <= 2 {
+		return series
+	}
+	windowSize := (len(series.values) + zoomLevel - 1) / zoomLevel
+	windowSize = max(2, windowSize)
+	if windowSize >= len(series.values) {
+		return series
+	}
+	start := len(series.values) - windowSize
+	return metricSeries{
+		title:      series.title,
+		values:     append([]float64(nil), series.values[start:]...),
+		timestamps: append([]time.Time(nil), series.timestamps[start:]...),
+	}
 }
 
 func sampleMetricSeries(series metricSeries, maxPoints int) metricSeries {

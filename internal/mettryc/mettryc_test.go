@@ -1,6 +1,8 @@
 package mettryc
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -253,6 +255,48 @@ func TestCalculatePlotYAxisKeepsNegativeRange(t *testing.T) {
 	yMin, yMax := calculatePlotYAxis([][]float64{{-8, -2}})
 	if yMin != -8 || yMax != 0 {
 		t.Fatalf("calculatePlotYAxis() = (%v, %v), want (-8, 0)", yMin, yMax)
+	}
+}
+
+func TestZoomMetricSeriesKeepsLatestHalf(t *testing.T) {
+	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
+	series := metricSeries{
+		title:      "power",
+		values:     []float64{1, 2, 3, 4},
+		timestamps: []time.Time{start, start.Add(time.Minute), start.Add(2 * time.Minute), start.Add(3 * time.Minute)},
+	}
+	got := zoomMetricSeries(series, 2)
+	if !reflect.DeepEqual(got.values, []float64{3, 4}) {
+		t.Fatalf("zoomed values = %v, want [3 4]", got.values)
+	}
+	if !reflect.DeepEqual(got.timestamps, series.timestamps[2:]) {
+		t.Fatalf("zoomed timestamps = %v, want latest timestamps", got.timestamps)
+	}
+}
+
+func TestQueryHistoryMovesNewestLastAndDeduplicates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".mettryc_history")
+	if err := AppendQueryHistory(path, "up"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendQueryHistory(path, "down"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendQueryHistory(path, "up"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadQueryHistory(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"down", "up"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("history = %v, want %v", got, want)
+	}
+	if info, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	} else if info.Mode().Perm() != 0600 {
+		t.Fatalf("history permissions = %o, want 600", info.Mode().Perm())
 	}
 }
 
