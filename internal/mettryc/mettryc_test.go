@@ -229,6 +229,33 @@ func TestTimeAxisTicksStaySparseAndUseShortTimes(t *testing.T) {
 	}
 }
 
+func TestCalculatePlotYAxisZoomsPositiveData(t *testing.T) {
+	yMin, yMax := calculatePlotYAxis([][]float64{{20, 21, 22}})
+	if yMin != 20 || yMax != 22 {
+		t.Fatalf("calculatePlotYAxis() = (%v, %v), want (20, 22)", yMin, yMax)
+	}
+
+	got := normalizePlotData([][]float64{{20, 21, 22}}, yMin, yMax)
+	want := [][]float64{{0, 0.5, 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("normalizePlotData() = %v, want %v", got, want)
+	}
+}
+
+func TestCalculatePlotYAxisDoesNotZoomMixedData(t *testing.T) {
+	yMin, yMax := calculatePlotYAxis([][]float64{{-2, 0, 8}})
+	if yMin != -2 || yMax != 8 {
+		t.Fatalf("calculatePlotYAxis() = (%v, %v), want (-2, 8)", yMin, yMax)
+	}
+}
+
+func TestCalculatePlotYAxisKeepsNegativeRange(t *testing.T) {
+	yMin, yMax := calculatePlotYAxis([][]float64{{-8, -2}})
+	if yMin != -8 || yMax != 0 {
+		t.Fatalf("calculatePlotYAxis() = (%v, %v), want (-8, 0)", yMin, yMax)
+	}
+}
+
 func TestTimeAxisTicksHandleNarrowCharts(t *testing.T) {
 	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.Local)
 	timestamps := make([]time.Time, 5)

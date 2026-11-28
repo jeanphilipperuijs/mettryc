@@ -156,6 +156,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 						plot.timestamps = sampled.timestamps
 					}
 				}
+				plot.setPlotData(plot.Data)
 				chartHeight := max(1, termHeight-dashboardChrome-layout.legendRows)
 				rows = append(rows, ui.NewRow(float64(chartHeight)/float64(termHeight), plot))
 				for i := 0; i < len(pageKeys); i += layout.columns {
@@ -191,7 +192,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 						plot.LineColors = []ui.Color{colorForSeries(first+j, options.Colors)}
 						plot.AxesColor = ui.ColorWhite
 						plot.Title = fmt.Sprintf("%s | %.4g", series.title, series.values[len(series.values)-1])
-						plot.Data = [][]float64{sampled.values}
+						plot.setPlotData([][]float64{sampled.values})
 						plotColumns = append(plotColumns, ui.NewCol(1/float64(layout.columns), plot))
 					}
 					rows = append(rows, ui.NewRow(0.8/float64(rowCount), plotColumns...))
