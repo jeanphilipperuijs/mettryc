@@ -82,7 +82,7 @@ func truncateLabel(label string, maxRunes int) string {
 
 func Run(url, query string, metricLabel model.LabelName, hours int, options Options) error {
 	if url == "" || query == "" {
-		return errors.New("Prometheus URL and query must be provided")
+		return errors.New("URL and query must be provided")
 	}
 	if hours <= 0 {
 		return errors.New("hours must be greater than zero")
@@ -128,7 +128,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 
 	render := func() {
 		if historyMode {
-			header.Text = " Prometheus / Thanos"
+			header.Text = " meTTrYc"
 			footer.Text = " ↑/↓ or j/k: select  Enter: run  h/Esc: close"
 			rows := []interface{}{
 				ui.NewRow(1/float64(termHeight), header),
