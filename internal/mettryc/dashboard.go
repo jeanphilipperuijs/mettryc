@@ -152,7 +152,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 			page = pageCount - 1
 		}
 
-		header.Text = fmt.Sprintf(" Prometheus / Thanos  |  last %dh  |  %d series", hours, len(keys))
+		header.Text = fmt.Sprintf(" meTTrYc  |  last %dh  |  %d series", hours, len(keys))
 		emptyState.Text = " No time series returned for this query."
 		footer.Text = fmt.Sprintf("%s  |  ←/→: page (%d/%d)  +/-: x zoom  0: reset  h: history  q: quit",
 			status, page+1, pageCount)
