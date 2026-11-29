@@ -32,6 +32,18 @@ type Options struct {
 	Colors      []ui.Color
 	Refresh     time.Duration
 	HistoryPath string
+	Timezone    string
+}
+
+func resolveLocation(timezone string) (*time.Location, error) {
+	if timezone == "" || strings.EqualFold(timezone, "local") {
+		return time.Local, nil
+	}
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, fmt.Errorf("invalid timezone %q: %w", timezone, err)
+	}
+	return location, nil
 }
 
 func calculateDashboardLayout(width, height, pagination int, merge bool) dashboardLayout {
@@ -95,6 +107,10 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 	}
 	if options.Refresh <= 0 {
 		return errors.New("refresh must be greater than zero")
+	}
+	location, err := resolveLocation(options.Timezone)
+	if err != nil {
+		return err
 	}
 
 	if err := ui.Init(); err != nil {
@@ -166,7 +182,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 			last := min(first+perPage, len(keys))
 			pageKeys := keys[first:last]
 			if options.Merge {
-				plot := &timestampPlot{Plot: widgets.NewPlot()}
+				plot := &timestampPlot{Plot: widgets.NewPlot(), location: location}
 				plot.Marker = widgets.MarkerBraille
 				plot.LineColors = make([]ui.Color, len(pageKeys))
 				plot.AxesColor = ui.ColorWhite
@@ -214,6 +230,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 						plot := &timestampPlot{
 							Plot:       widgets.NewPlot(),
 							timestamps: sampled.timestamps,
+							location:   location,
 						}
 						plot.Marker = widgets.MarkerBraille
 						plot.LineColors = []ui.Color{colorForSeries(first+j, options.Colors)}
@@ -241,7 +258,7 @@ func Run(url, query string, metricLabel model.LabelName, hours int, options Opti
 
 		seriesByKey = latest
 
-		status = "Updated " + time.Now().Format("15:04:05")
+		status = "Updated " + time.Now().In(location).Format("15:04:05")
 		if err := AppendQueryHistory(options.HistoryPath, query); err != nil {
 			status += " | history unavailable: " + err.Error()
 		}

@@ -57,6 +57,7 @@ func main() {
 					Colors:      colors,
 					Refresh:     viper.GetDuration("refresh"),
 					HistoryPath: historyPath,
+					Timezone:    viper.GetString("timezone"),
 				},
 			)
 		},
@@ -92,8 +93,9 @@ func main() {
 	flags.StringVar(&colorFlag, "colors", mettryc.DefaultColors, "comma-separated chart colors (names or 0-255 values)")
 	flags.Duration("refresh", mettryc.DefaultRefreshInterval, "dashboard refresh interval (for example 10s or 1m)")
 	flags.BoolVar(&showHistory, "history", false, "list recently used PromQL queries")
+	flags.String("timezone", "Local", "timezone for chart labels (IANA name or Local)")
 
-	for _, name := range []string{"url", "query", "label", "hours", "pagination", "merge", "colors", "refresh"} {
+	for _, name := range []string{"url", "query", "label", "hours", "pagination", "merge", "colors", "refresh", "timezone"} {
 		if err := viper.BindPFlag(name, flags.Lookup(name)); err != nil {
 			log.Fatal(err)
 		}

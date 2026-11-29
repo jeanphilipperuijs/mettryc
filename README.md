@@ -25,8 +25,9 @@ used as its plot title.
 
 The dashboard overlays series in a full-width graph by default, with a
 color-coded legend and latest value for each line. The horizontal axis shows
-sparse local-time labels (`HH:MM`) spaced to fit the chart. Page size adapts to
-terminal width and height. Use the left/right arrow keys (or `p`/`n`) to switch
+sparse timezone-localized labels (`HH:MM`) spaced to fit the chart; it uses the
+machine timezone by default or `--timezone` / `METTRYC_TIMEZONE` to select one.
+Page size adapts to terminal width and height. Use the left/right arrow keys (or `p`/`n`) to switch
 pages; `+`/`-` zooms the horizontal axis around the latest data, and `0`
 returns to the full range. Press `h` to open the saved query history, then use
 up/down or `j`/`k` and Enter to run a query. Resizing the terminal updates the
@@ -62,6 +63,7 @@ variables, which take precedence over the YAML file and defaults.
 | Overlay series in one chart | No (default: `true`) | `--merge` / `--merge=false` | `METTRYC_MERGE` | `merge` | Public |
 | Chart colors | No (default: 32-color palette) | `--colors COLORS` | `METTRYC_COLORS` | `colors` | Public |
 | Refresh interval | No (default: `10s`) | `--refresh DURATION` | `METTRYC_REFRESH` | `refresh` | Public |
+| Chart timezone | No (default: `Local`) | `--timezone TIMEZONE` | `METTRYC_TIMEZONE` | `timezone` | Public |
 | List query history | No | `--history` | Not supported | Not supported | Private if saved queries contain sensitive PromQL |
 | Config file location | No (default: `$HOME/.mettryc.yaml`) | `--config PATH` | Not supported | Not supported | Private if the file contains private values |
 

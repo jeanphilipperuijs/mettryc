@@ -15,6 +15,7 @@ const plotYAxisLabelWidth = 4
 type timestampPlot struct {
 	*widgets.Plot
 	timestamps []time.Time
+	location   *time.Location
 	yMin       float64
 	yMax       float64
 }
@@ -122,7 +123,7 @@ func (plot *timestampPlot) Draw(buf *ui.Buffer) {
 		buf.SetCell(ui.NewCell(' ', ui.NewStyle(ui.ColorWhite)), image.Pt(x, axisY))
 	}
 
-	for _, tick := range timeAxisTicks(plot.timestamps, graphWidth) {
+	for _, tick := range timeAxisTicks(plot.timestamps, graphWidth, plot.location) {
 		labelStart := graphStart + tick.index - labelWidth/2
 		labelStart = max(graphStart, min(labelStart, inner.Max.X-labelWidth))
 		if labelStart+labelWidth <= inner.Max.X {
@@ -131,10 +132,14 @@ func (plot *timestampPlot) Draw(buf *ui.Buffer) {
 	}
 }
 
-func timeAxisTicks(timestamps []time.Time, width int) []timeAxisTick {
+func timeAxisTicks(timestamps []time.Time, width int, locations ...*time.Location) []timeAxisTick {
 	pointCount := min(len(timestamps), width)
 	if pointCount <= 0 {
 		return nil
+	}
+	location := time.Local
+	if len(locations) > 0 && locations[0] != nil {
+		location = locations[0]
 	}
 
 	const labelWidth = len("15:04")
@@ -143,13 +148,13 @@ func timeAxisTicks(timestamps []time.Time, width int) []timeAxisTick {
 	ticks := make([]timeAxisTick, tickCount)
 	if tickCount == 1 {
 		index := (pointCount - 1) / 2
-		return []timeAxisTick{{index: index, label: timestamps[index].Local().Format("15:04")}}
+		return []timeAxisTick{{index: index, label: timestamps[index].In(location).Format("15:04")}}
 	}
 	for i := range ticks {
 		index := i * (pointCount - 1) / (tickCount - 1)
 		ticks[i] = timeAxisTick{
 			index: index,
-			label: timestamps[index].Local().Format("15:04"),
+			label: timestamps[index].In(location).Format("15:04"),
 		}
 	}
 	return ticks

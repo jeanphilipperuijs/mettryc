@@ -313,3 +313,18 @@ func TestTimeAxisTicksHandleNarrowCharts(t *testing.T) {
 		t.Fatalf("timeAxisTicks() = %v, want %v", got, want)
 	}
 }
+
+func TestTimeAxisTicksUseSelectedTimezone(t *testing.T) {
+	location, err := time.LoadLocation("Europe/Brussels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
+	timestamps := []time.Time{start, start.Add(time.Minute)}
+
+	got := timeAxisTicks(timestamps, 40, location)
+	want := []timeAxisTick{{index: 0, label: "13:00"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeAxisTicks() = %v, want %v", got, want)
+	}
+}
