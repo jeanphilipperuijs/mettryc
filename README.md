@@ -122,4 +122,4 @@ Run `make test` and `make vet` before submitting changes. See
 [RELEASING.md](./RELEASING.md) for the tagged GitHub release process.
 
 
-
+There are some features not yet documented.
