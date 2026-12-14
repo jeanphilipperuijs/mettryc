@@ -60,7 +60,7 @@ jobs:
           binary="mettryc_${GOOS}_${GOARCH}"
           GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
             -ldflags "-s -w -X main.Version=${VERSION}" \
-            -o "dist/package/$binary" .
+            -o "dist/package/$binary" ./cmd/mettryc
           if [ "$GOOS" = "windows" ]; then
             mv "dist/package/$binary" "dist/package/${binary}.exe"
             (cd dist/package && zip -q "../mettryc_${VERSION}_${GOOS}_${GOARCH}.zip" "${binary}.exe")
