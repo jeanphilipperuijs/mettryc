@@ -16,6 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - goos: freebsd
+            goarch: i386
+            archive: tar.gz
+          - goos: freebsd
+            goarch: amd64
+            archive: tar.gz
+          - goos: linux
+            goarch: i386
+            archive: tar.gz
           - goos: linux
             goarch: amd64
             archive: tar.gz
