@@ -85,16 +85,16 @@ colors: cyan,yellow,green,magenta,red,blue,208,201
 refresh: 10s
 ```
 
-For example, save this as `temperature.yaml` to run a Thanos query:
+For example, save this as `example.yaml` to run a query:
 
 ```yaml
 url: http://localhost:9090
 query: "up"
-label: friendly_name
-hours: 6
+label: job
+hours: 3
 ```
 
-Load it with `go run ./cmd/mettryc --config temperature.yaml`.
+Load it with `go run ./cmd/mettryc --config example.yaml`.
 
 ```sh
 export METTRYC_URL=http://localhost:9090
