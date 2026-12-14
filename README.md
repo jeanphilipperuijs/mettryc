@@ -1,5 +1,7 @@
 # mettryc
 
+Because you need to view metrics from a terminal instead of browser...yuck
+
 `mettryc` is a terminal dashboard for graphing Prometheus or Thanos range
 queries. It displays a navigable plot for each returned time series and
 refreshes the selected time range every 10 seconds.
